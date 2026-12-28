@@ -27,6 +27,7 @@ export type Database = {
           id: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           account_type?: string
           created_at?: string
@@ -64,6 +65,7 @@ export type Database = {
           user_agent: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           auth: string
           created_at?: string
@@ -96,6 +98,7 @@ export type Database = {
           user_agent: string | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           auth: string
           created_at?: string
@@ -132,6 +135,7 @@ export type Database = {
           user_id: string
           wins: number
         }
+        ComputedFields: never
         Insert: {
           account_type: string
           created_at?: string
