@@ -1,9 +1,9 @@
 // Browser-side Deriv WebSocket bot — Digits Differ on Volatility 100
 // Uses OAuth WebSocket URL with OTP from @deriv/core.
 
-export type TriggerMode = "specific" | "any" | "xxxyyy" | "odd" | "even" | "sequence" | "th_dpst";
+export type TriggerMode = "specific" | "any" | "xxxyyy" | "odd" | "even" | "sequence" | "three_x" | "th_dpst";
 
-// TH DPST Strtgy cycles through these six sub-strategies, one trade per step,
+// TH DPST Strtgy cycles through these seven sub-strategies, one trade per step,
 // then loops back to the beginning until stop-loss / take-profit / manual stop.
 const TH_DPST_CYCLE: Exclude<TriggerMode, "th_dpst">[] = [
   "specific",
@@ -12,6 +12,7 @@ const TH_DPST_CYCLE: Exclude<TriggerMode, "th_dpst">[] = [
   "odd",
   "even",
   "sequence",
+  "three_x",
 ];
 
 export type BotConfig = {
@@ -31,6 +32,10 @@ export type BotConfig = {
   sequenceStart?: number | null;
   /** How many digits in a row form the sequence before entering. */
   sequenceLength?: number;
+  /** 3x strategy: exactly three digits that may trigger an entry. */
+  threeXDigits?: number[];
+  /** 3x strategy: consecutive repetitions required for an entry. */
+  threeXRepetitions?: number;
   stopLoss: number;
   takeProfit: number;
   /** "pnl" = stop by Take Profit / Stop Loss; "trades" = stop after a set number of trades. */
@@ -97,14 +102,28 @@ type EventListener = (e: BotEvent) => void;
 const SYMBOL = "1HZ100V";
 
 type SubMode = Exclude<TriggerMode, "th_dpst">;
-const SUB_MODES: SubMode[] = ["specific", "any", "xxxyyy", "odd", "even", "sequence"];
+const SUB_MODES: SubMode[] = ["specific", "any", "xxxyyy", "odd", "even", "sequence", "three_x"];
 
 function emptyArmed(): Record<SubMode, boolean> {
-  return { specific: false, any: false, xxxyyy: false, odd: false, even: false, sequence: false };
+  return { specific: false, any: false, xxxyyy: false, odd: false, even: false, sequence: false, three_x: false };
 }
 
 function emptyWatch(): Record<SubMode, number | null> {
-  return { specific: null, any: null, xxxyyy: null, odd: null, even: null, sequence: null };
+  return { specific: null, any: null, xxxyyy: null, odd: null, even: null, sequence: null, three_x: null };
+}
+
+export function getThreeXBarrier(
+  digit: number,
+  streak: number,
+  repetitions: number,
+  selectedDigits: readonly number[],
+): number | null {
+  const uniqueDigits = [...new Set(selectedDigits.filter((value) => Number.isInteger(value) && value >= 0 && value <= 9))];
+  const requiredRepetitions = Number.isFinite(repetitions) ? Math.max(1, Math.floor(repetitions)) : 1;
+  if (uniqueDigits.length !== 3 || !uniqueDigits.includes(digit) || streak !== requiredRepetitions) {
+    return null;
+  }
+  return digit;
 }
 
 function asFiniteNumber(value: unknown, fallback = 0): number {
@@ -486,6 +505,13 @@ export class DerivBot {
     const rawBarrier = (m: SubMode): number | null => {
       if (m === "xxxyyy") return xxxyyyBarrier;
       if (m === "sequence") return sequenceBarrier;
+      if (m === "three_x")
+        return getThreeXBarrier(
+          digit,
+          streak,
+          this.cfg.threeXRepetitions ?? 3,
+          this.cfg.threeXDigits ?? [],
+        );
       if (m === "any") return streak === this.cfg.anyRepetitions ? digit : null;
       if (m === "odd") return digit % 2 !== 0 && streak === this.cfg.oddRepetitions ? digit : null;
       if (m === "even")

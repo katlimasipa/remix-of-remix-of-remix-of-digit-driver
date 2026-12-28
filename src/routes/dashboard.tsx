@@ -40,7 +40,7 @@ export const Route = createFileRoute("/dashboard")({
   component: Dashboard,
 });
 
-const TH_DPST_ALL = ["specific", "any", "xxxyyy", "odd", "even", "sequence"] as const satisfies readonly Exclude<TriggerMode, "th_dpst">[];
+const TH_DPST_ALL = ["specific", "any", "xxxyyy", "odd", "even", "sequence", "three_x"] as const satisfies readonly Exclude<TriggerMode, "th_dpst">[];
 
 const TH_DPST_LABELS: Record<Exclude<TriggerMode, "th_dpst">, string> = {
   specific: "Specific digit",
@@ -49,6 +49,7 @@ const TH_DPST_LABELS: Record<Exclude<TriggerMode, "th_dpst">, string> = {
   odd: "Odd reps",
   even: "Even reps",
   sequence: "Sequence",
+  three_x: "3x",
 };
 
 function useAnimatedNumber(value: number, duration = 400) {
@@ -210,6 +211,7 @@ function Dashboard() {
         : [...TH_DPST_ALL],
     [cfg.thDpstModes],
   );
+  const threeXDigits = cfg.threeXDigits ?? [0, 1, 2];
   const userOwnerKeys = useMemo(
     () => (appAuth.userId ? [`user:${appAuth.userId}`] : []),
     [appAuth.userId],
@@ -535,6 +537,7 @@ function Dashboard() {
                 <SelectItem value="even">Even reps</SelectItem>
                 <SelectItem value="sequence_up">Sequence up</SelectItem>
                 <SelectItem value="sequence_down">Sequence down</SelectItem>
+                <SelectItem value="three_x">3x</SelectItem>
                 <SelectItem value="th_dpst">TH DPST Strtgy (combo)</SelectItem>
               </SelectContent>
             </Select>
@@ -550,6 +553,8 @@ function Dashboard() {
                       ? "Trades when an even digit repeats N times."
                       : cfg.triggerMode === "sequence"
                       ? "Trades sequential digit repetitions (e.g. 00 → 11 → 22 ... or in reverse), advancing to the next digit after each trade."
+                      : cfg.triggerMode === "three_x"
+                        ? "Trades against any of three selected digits when it reaches the chosen number of repetitions."
                       : cfg.triggerMode === "th_dpst"
                         ? "Runs one trade of each strategy in a random order per cycle, then repeats."
                         : "Trades when the target digit repeats N times."}
@@ -818,6 +823,52 @@ function Dashboard() {
                 </Field>
               </>
             )}
+            {(cfg.triggerMode === "three_x" || (cfg.triggerMode === "th_dpst" && dpstModes.includes("three_x"))) && (
+              <>
+                <Field label={cfg.triggerMode === "th_dpst" ? "3x Reps" : "Repetitions"}>
+                  <NumInput
+                    value={cfg.threeXRepetitions ?? 3}
+                    min={1}
+                    step={1}
+                    onChange={(v) => setCfg({ ...cfg, threeXRepetitions: Math.max(1, Math.floor(v)) })}
+                  />
+                </Field>
+                <div className="col-span-2 space-y-1.5">
+                  <span className="block text-[11px] text-muted-foreground">Choose 3 digits</span>
+                  <div role="group" aria-label="3x digits" className="grid grid-cols-5 gap-1">
+                    {Array.from({ length: 10 }, (_, digit) => {
+                      const selected = threeXDigits.includes(digit);
+                      const disabled = !selected && threeXDigits.length >= 3;
+                      return (
+                        <button
+                          key={digit}
+                          type="button"
+                          aria-label={`Digit ${digit}`}
+                          aria-pressed={selected}
+                          disabled={disabled}
+                          onClick={() =>
+                            setCfg({
+                              ...cfg,
+                              threeXDigits: selected
+                                ? threeXDigits.filter((value) => value !== digit)
+                                : [...threeXDigits, digit],
+                            })
+                          }
+                          className={`h-8 rounded-md border font-mono text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                            selected
+                              ? "border-primary/50 bg-primary/10 text-foreground"
+                              : "border-border bg-transparent text-muted-foreground hover:text-foreground"
+                          }`}
+                        >
+                          {digit}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[10px] text-muted-foreground">{threeXDigits.length} of 3 selected</p>
+                </div>
+              </>
+            )}
             <Field label="Stake (USD)">
               <NumInput
                 value={cfg.stake}
@@ -950,7 +1001,9 @@ function Dashboard() {
                 <div
                   key={s?.lastDigit ?? "—"}
                   className={`font-mono text-[clamp(64px,9vw,96px)] leading-none tracking-tight tick-pulse ${
-                    cfg.triggerMode === "any" || s?.lastDigit === cfg.targetDigit
+                    cfg.triggerMode === "any" ||
+                    (cfg.triggerMode === "three_x" && threeXDigits.includes(s?.lastDigit ?? -1)) ||
+                    s?.lastDigit === cfg.targetDigit
                       ? "text-primary digit-glow"
                       : "text-foreground"
                   }`}
@@ -967,7 +1020,8 @@ function Dashboard() {
                       ? `Reps (digit ${s?.sequenceCurrentDigit ?? cfg.sequenceStart ?? 0})`
                       : cfg.triggerMode === "any" ||
                           cfg.triggerMode === "odd" ||
-                          cfg.triggerMode === "even"
+                          cfg.triggerMode === "even" ||
+                          cfg.triggerMode === "three_x"
                         ? `Reps (digit ${s?.streakDigit ?? "—"})`
                         : cfg.triggerMode === "xxxyyy"
                           ? "Pattern"
@@ -1000,6 +1054,8 @@ function Dashboard() {
                                     ? cfg.oddRepetitions
                                     : cfg.triggerMode === "even"
                                       ? cfg.evenRepetitions
+                                    : cfg.triggerMode === "three_x"
+                                      ? cfg.threeXRepetitions ?? 3
                                       : cfg.repetitionCount
                               }`}
                         </span>
@@ -1109,7 +1165,7 @@ function Dashboard() {
                               {formatDateTime(t.time)}
                             </td>
                             <td className="py-2 pr-4">{t.digit}</td>
-                            <td className="py-2 pr-4 text-muted-foreground">{t.mode || "-"}</td>
+                            <td className="py-2 pr-4 text-muted-foreground">{t.mode === "three_x" ? "3x" : t.mode || "-"}</td>
                             <td className="py-2 pr-4">{t.buyPrice.toFixed(2)}</td>
                             <td className="py-2 pr-4">
                               {t.status === "open" ? (
@@ -1203,7 +1259,9 @@ function Dashboard() {
             v={
               cfg.triggerMode === "th_dpst"
                 ? `Dpst (${s?.remainingCycle.length || 0} left)`
-                : cfg.triggerMode === "any"
+                : cfg.triggerMode === "three_x"
+                  ? "3x"
+                  : cfg.triggerMode === "any"
                   ? "Any digit"
                   : cfg.triggerMode === "xxxyyy"
                       ? "XXXYYY = Z"
@@ -1223,6 +1281,8 @@ function Dashboard() {
                 ? "Pattern"
                 : cfg.triggerMode === "sequence"
                 ? String(cfg.sequenceLength ?? 2)
+                : cfg.triggerMode === "three_x"
+                  ? String(cfg.threeXRepetitions ?? 3)
                 : cfg.triggerMode === "any"
                   ? String(cfg.anyRepetitions)
                   : cfg.triggerMode === "odd"
@@ -1238,7 +1298,8 @@ function Dashboard() {
                 ? `Reps waited (digit ${s?.sequenceCurrentDigit ?? cfg.sequenceStart ?? 0})`
                 : cfg.triggerMode === "any" ||
                   cfg.triggerMode === "odd" ||
-                  cfg.triggerMode === "even"
+                  cfg.triggerMode === "even" ||
+                  cfg.triggerMode === "three_x"
                 ? `Reps waited (digit ${s?.streakDigit ?? "—"})`
                 : cfg.triggerMode === "xxxyyy"
                   ? "Pattern streak"

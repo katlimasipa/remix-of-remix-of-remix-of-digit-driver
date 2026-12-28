@@ -14,13 +14,15 @@ const DEFAULT_CFG: BotConfig = {
   sequenceDirection: "up",
   sequenceStart: 0,
   sequenceLength: 2,
+  threeXDigits: [0, 1, 2],
+  threeXRepetitions: 3,
   stopLoss: 10,
   takeProfit: 10,
   riskMode: "pnl",
   maxTrades: 10,
   stopOnLoss: false,
   triggerMode: "specific",
-  thDpstModes: ["specific", "any", "xxxyyy", "odd", "even", "sequence"],
+  thDpstModes: ["specific", "any", "xxxyyy", "odd", "even", "sequence", "three_x"],
   waitFailModes: [],
 };
 
