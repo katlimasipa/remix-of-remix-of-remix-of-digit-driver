@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useDerivBot } from "@/hooks/useDerivBot";
 import { useDerivAuth } from "@/hooks/useDerivAuth";
 import { useAppAuth } from "@/hooks/useAppAuth";
-import type { TriggerMode, BotState } from "@/lib/derivBot";
+import { DEFAULT_THREE_X_DIGITS, hasValidThreeXConfig, type TriggerMode, type BotState } from "@/lib/derivBot";
 import { AuthScreen } from "@/components/AuthScreen";
 import { Footer } from "@/components/Footer";
 import { LogOut, Settings2, Activity, BarChart3, Bell, BellOff, History, Save, Sun, Moon } from "lucide-react";
@@ -100,7 +100,7 @@ function Dashboard() {
     error: null,
     pendingTrade: false,
     remainingCycle: [] as Exclude<TriggerMode, "th_dpst">[],
-    patternArmed: { specific: false, any: false, xxxyyy: false, odd: false, even: false, sequence: false },
+    patternArmed: { specific: false, any: false, xxxyyy: false, odd: false, even: false, sequence: false, three_x: false },
     sequenceCurrentDigit: null as number | null,
   } as BotState;
   const pnlAnim = useAnimatedNumber(s?.pnl ?? 0);
@@ -211,7 +211,8 @@ function Dashboard() {
         : [...TH_DPST_ALL],
     [cfg.thDpstModes],
   );
-  const threeXDigits = cfg.threeXDigits ?? [0, 1, 2];
+  const threeXDigits: readonly number[] = cfg.threeXDigits ?? DEFAULT_THREE_X_DIGITS;
+  const threeXConfigValid = hasValidThreeXConfig(cfg);
   const userOwnerKeys = useMemo(
     () => (appAuth.userId ? [`user:${appAuth.userId}`] : []),
     [appAuth.userId],
@@ -396,7 +397,7 @@ function Dashboard() {
 
           <div className="flex items-center gap-2 shrink-0">
             {!s?.running ? (
-              <button className="btn-primary px-4" onClick={start} disabled={!s?.authorized}>
+              <button className="btn-primary px-4" onClick={start} disabled={!s?.authorized || !threeXConfigValid}>
                 Start Bot
               </button>
             ) : (
@@ -838,7 +839,7 @@ function Dashboard() {
                   <div role="group" aria-label="3x digits" className="grid grid-cols-5 gap-1">
                     {Array.from({ length: 10 }, (_, digit) => {
                       const selected = threeXDigits.includes(digit);
-                      const disabled = !selected && threeXDigits.length >= 3;
+                      const disabled = !!s?.running || (!selected && threeXDigits.length >= 3);
                       return (
                         <button
                           key={digit}
@@ -865,7 +866,9 @@ function Dashboard() {
                       );
                     })}
                   </div>
-                  <p className="text-[10px] text-muted-foreground">{threeXDigits.length} of 3 selected</p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {threeXDigits.length} of 3 selected. {s?.running ? "Stop the bot to change digits." : "Select exactly three to start."}
+                  </p>
                 </div>
               </>
             )}

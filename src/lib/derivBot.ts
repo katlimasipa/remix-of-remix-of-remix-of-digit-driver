@@ -45,7 +45,7 @@ export type BotConfig = {
   /** Stop immediately after any losing trade (riskMode "trades"). */
   stopOnLoss?: boolean;
   triggerMode: TriggerMode;
-  /** Sub-strategies included in the TH DPST cycle. Empty/undefined = all six. */
+  /** Sub-strategies included in the TH DPST cycle. Empty/undefined = all strategies. */
   thDpstModes?: Exclude<TriggerMode, "th_dpst">[];
   /** Strategies that must see one failed cycle before a real trade is entered. */
   waitFailModes?: Exclude<TriggerMode, "th_dpst">[];
@@ -103,6 +103,18 @@ const SYMBOL = "1HZ100V";
 
 type SubMode = Exclude<TriggerMode, "th_dpst">;
 const SUB_MODES: SubMode[] = ["specific", "any", "xxxyyy", "odd", "even", "sequence", "three_x"];
+export const DEFAULT_THREE_X_DIGITS = [0, 1, 2] as const;
+
+export function isValidThreeXSelection(digits: readonly number[]): boolean {
+  return digits.length === 3 && new Set(digits).size === 3 &&
+    digits.every((digit) => Number.isInteger(digit) && digit >= 0 && digit <= 9);
+}
+
+export function hasValidThreeXConfig(cfg: BotConfig): boolean {
+  const usesThreeX = cfg.triggerMode === "three_x" ||
+    (cfg.triggerMode === "th_dpst" && (!cfg.thDpstModes?.length || cfg.thDpstModes.includes("three_x")));
+  return !usesThreeX || isValidThreeXSelection(cfg.threeXDigits ?? DEFAULT_THREE_X_DIGITS);
+}
 
 function emptyArmed(): Record<SubMode, boolean> {
   return { specific: false, any: false, xxxyyy: false, odd: false, even: false, sequence: false, three_x: false };
@@ -118,9 +130,8 @@ export function getThreeXBarrier(
   repetitions: number,
   selectedDigits: readonly number[],
 ): number | null {
-  const uniqueDigits = [...new Set(selectedDigits.filter((value) => Number.isInteger(value) && value >= 0 && value <= 9))];
   const requiredRepetitions = Number.isFinite(repetitions) ? Math.max(1, Math.floor(repetitions)) : 1;
-  if (uniqueDigits.length !== 3 || !uniqueDigits.includes(digit) || streak !== requiredRepetitions) {
+  if (!isValidThreeXSelection(selectedDigits) || !selectedDigits.includes(digit) || streak !== requiredRepetitions) {
     return null;
   }
   return digit;
@@ -174,7 +185,7 @@ export class DerivBot {
   /** The exact barrier digit whose cycle failed, per strategy. Only that digit may be traded. */
   private armedDigit: Record<SubMode, number | null> = emptyWatch();
 
-  /** Sub-strategies selected for the TH DPST cycle (defaults to all six). */
+  /** Sub-strategies selected for the TH DPST cycle (defaults to all strategies). */
   private cycleModes(): Exclude<TriggerMode, "th_dpst">[] {
     const sel = this.cfg.thDpstModes?.filter((m) => TH_DPST_CYCLE.includes(m)) ?? [];
     return sel.length ? sel : [...TH_DPST_CYCLE];
@@ -238,6 +249,10 @@ export class DerivBot {
     const previousModes = (this.cfg.thDpstModes ?? []).join(",");
     const previousTrigger = this.cfg.triggerMode;
     this.cfg = { ...this.cfg, ...p };
+    if (this.state.running && !hasValidThreeXConfig(this.cfg)) {
+      this.stop();
+      this.patch({ error: "Select exactly three distinct digits for 3x." });
+    }
     if (
       (p.thDpstModes !== undefined && p.thDpstModes.join(",") !== previousModes) ||
       (p.triggerMode !== undefined && p.triggerMode !== previousTrigger)
@@ -510,7 +525,7 @@ export class DerivBot {
           digit,
           streak,
           this.cfg.threeXRepetitions ?? 3,
-          this.cfg.threeXDigits ?? [],
+          this.cfg.threeXDigits ?? DEFAULT_THREE_X_DIGITS,
         );
       if (m === "any") return streak === this.cfg.anyRepetitions ? digit : null;
       if (m === "odd") return digit % 2 !== 0 && streak === this.cfg.oddRepetitions ? digit : null;
@@ -743,6 +758,10 @@ export class DerivBot {
   private tradesAtStart = 0;
 
   start() {
+    if (!hasValidThreeXConfig(this.cfg)) {
+      this.patch({ error: "Select exactly three distinct digits for 3x." });
+      return;
+    }
     const wasRunning = this.state.running;
     if (!wasRunning) {
       this.tradesAtStart = this.state.totalTrades;

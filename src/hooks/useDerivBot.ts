@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { DerivBot, type BotConfig, type BotState } from "@/lib/derivBot";
+import { DEFAULT_THREE_X_DIGITS, DerivBot, type BotConfig, type BotState } from "@/lib/derivBot";
 
 const DEFAULT_CFG: BotConfig = {
   wsUrl: undefined,
@@ -14,7 +14,7 @@ const DEFAULT_CFG: BotConfig = {
   sequenceDirection: "up",
   sequenceStart: 0,
   sequenceLength: 2,
-  threeXDigits: [0, 1, 2],
+  threeXDigits: [...DEFAULT_THREE_X_DIGITS],
   threeXRepetitions: 3,
   stopLoss: 10,
   takeProfit: 10,

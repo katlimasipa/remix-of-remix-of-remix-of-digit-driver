@@ -24,7 +24,7 @@ const STEPS = [
   ["Save the session", "End and save a run to keep it in your history, stored separately for demo and real accounts."],
 ] as const;
 
-type StrategyKey = "specific" | "any" | "xxxyyy" | "odd" | "even" | "sequence" | "thdpst";
+type StrategyKey = "specific" | "any" | "xxxyyy" | "odd" | "even" | "sequence" | "three_x" | "thdpst";
 
 const STRATEGIES: { key: StrategyKey; name: string; desc: string; digits: string; hi: number[]; barrier?: string }[] = [
   {
@@ -74,6 +74,14 @@ const STRATEGIES: { key: StrategyKey; name: string; desc: string; digits: string
     digits: "4 0 0 7 1 1 5",
     hi: [1, 2],
     barrier: "0",
+  },
+  {
+    key: "three_x",
+    name: "3x",
+    desc: "Choose three digits. When any selected digit repeats the set number of times in a row, it becomes the barrier.",
+    digits: "6 4 4 4 2 9 0",
+    hi: [1, 2, 3],
+    barrier: "4",
   },
   {
     key: "thdpst",
