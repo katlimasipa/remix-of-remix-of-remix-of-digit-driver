@@ -21,7 +21,7 @@ export type BotConfig = {
   token: string;
   symbol: string;
   stake: number;
-  /** Multiply the previous stake by 16 after each loss when enabled. */
+  /** Multiply the previous stake by 20 after each loss when enabled. */
   martingaleEnabled?: boolean;
   targetDigit: number;
   repetitionCount: number;
@@ -107,7 +107,7 @@ const SYMBOL = "1HZ100V";
 type SubMode = Exclude<TriggerMode, "th_dpst">;
 const SUB_MODES: SubMode[] = ["specific", "any", "xxxyyy", "odd", "even", "sequence", "three_x"];
 export const DEFAULT_THREE_X_DIGITS = [0, 1, 2] as const;
-export const MARTINGALE_MULTIPLIER = 16;
+export const MARTINGALE_MULTIPLIER = 20;
 
 /** Returns null if the next stake cannot be represented safely in cents. */
 export function getMartingaleStake(base: number, step: number, enabled: boolean): number | null {

@@ -25,9 +25,9 @@ function settle(bot, id, profit) {
   bot.handleContractUpdate({ contract_id: id, is_sold: true, profit });
 }
 
-describe("fixed ×16 martingale", () => {
+describe("fixed ×20 martingale", () => {
   test("calculates safe cent stakes", () => {
-    expect(getMartingaleStake(0.35, 2, true)).toBe(89.6);
+    expect(getMartingaleStake(0.35, 2, true)).toBe(140);
     expect(getMartingaleStake(1, 1000, true)).toBeNull();
     expect(getMartingaleStake(1, -1, true)).toBeNull();
     expect(getMartingaleStake(1, 3, false)).toBe(1);
@@ -35,12 +35,12 @@ describe("fixed ×16 martingale", () => {
 
   test("multiplies after consecutive losses and resets after a win", async () => {
     const { bot, buys } = makeBot();
-    for (const [id, profit] of [[1, -1], [2, -16], [3, 1], [4, 1]]) {
+    for (const [id, profit] of [[1, -1], [2, -20], [3, 1], [4, 1]]) {
       await bot.placeTrade(5, "specific");
       settle(bot, id, profit);
     }
-    expect(buys.map((b) => b.price)).toEqual([1, 16, 256, 1]);
-    expect(buys.map((b) => b.parameters.amount)).toEqual([1, 16, 256, 1]);
+    expect(buys.map((b) => b.price)).toEqual([1, 20, 400, 1]);
+    expect(buys.map((b) => b.parameters.amount)).toEqual([1, 20, 400, 1]);
     expect(bot.state.martingaleStep).toBe(0);
   });
 

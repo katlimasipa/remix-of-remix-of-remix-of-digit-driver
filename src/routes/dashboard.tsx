@@ -913,7 +913,7 @@ function Dashboard() {
           <SectionLabel>Risk</SectionLabel>
           <div className="space-y-2 rounded-md border border-border bg-surface/40 p-3">
             <div className="flex items-center justify-between gap-3">
-              <label htmlFor="martingale-enabled" className="text-xs font-medium">Fixed martingale ×16</label>
+              <label htmlFor="martingale-enabled" className="text-xs font-medium">Fixed martingale ×20</label>
               <Switch
                 id="martingale-enabled"
                 checked={!!cfg.martingaleEnabled}
@@ -921,7 +921,7 @@ function Dashboard() {
               />
             </div>
             <p className="text-[10px] leading-relaxed text-muted-foreground">
-              Each loss multiplies the previous stake by 16. A win, restart, toggle change, or base stake change resets the stake.
+              Each loss multiplies the previous stake by 20. A win, restart, toggle change, or base stake change resets the stake.
               Losses can exceed your stop-loss limit before the bot stops.
             </p>
             {cfg.martingaleEnabled && (
