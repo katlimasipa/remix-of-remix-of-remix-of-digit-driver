@@ -13,6 +13,7 @@ export type SavedSession = {
   losses: number;
   totalTrades: number;
   stake: number;
+  martingaleEnabled?: boolean;
   triggerMode: string;
   targetDigit: number;
   repetitionCount: number;

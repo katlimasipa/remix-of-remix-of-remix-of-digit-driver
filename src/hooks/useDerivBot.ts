@@ -6,6 +6,7 @@ const DEFAULT_CFG: BotConfig = {
   token: "",
   symbol: "R_100",
   stake: 1,
+  martingaleEnabled: false,
   targetDigit: 5,
   repetitionCount: 3,
   anyRepetitions: 3,

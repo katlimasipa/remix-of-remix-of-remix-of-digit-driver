@@ -196,7 +196,9 @@ export function useTradeNotifications(
                 ? "Trade limit reached"
                 : event.reason === "loss_stop"
                   ? "Stopped after a loss"
-                  : "Stopped manually";
+                  : event.reason === "stake_limit"
+                    ? "Martingale stake limit reached"
+                    : "Stopped manually";
         void notifyAllDevices({
           title: "Bot stopped",
           body: `${reasonLabel}. The bot is no longer trading.`,

@@ -3,7 +3,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useDerivBot } from "@/hooks/useDerivBot";
 import { useDerivAuth } from "@/hooks/useDerivAuth";
 import { useAppAuth } from "@/hooks/useAppAuth";
-import { DEFAULT_THREE_X_DIGITS, hasValidThreeXConfig, type TriggerMode, type BotState } from "@/lib/derivBot";
+import { DEFAULT_THREE_X_DIGITS, getMartingaleStake, hasValidThreeXConfig, type TriggerMode, type BotState } from "@/lib/derivBot";
+import { Switch } from "@/components/ui/switch";
 import { AuthScreen } from "@/components/AuthScreen";
 import { Footer } from "@/components/Footer";
 import { LogOut, Settings2, Activity, BarChart3, Bell, BellOff, History, Save, Sun, Moon } from "lucide-react";
@@ -99,6 +100,7 @@ function Dashboard() {
     totalTrades: 0,
     error: null,
     pendingTrade: false,
+    martingaleStep: 0,
     remainingCycle: [] as Exclude<TriggerMode, "th_dpst">[],
     patternArmed: { specific: false, any: false, xxxyyy: false, odd: false, even: false, sequence: false, three_x: false },
     sequenceCurrentDigit: null as number | null,
@@ -127,6 +129,7 @@ function Dashboard() {
       losses: s.losses,
       totalTrades: s.totalTrades,
       stake: cfg.stake,
+      martingaleEnabled: !!cfg.martingaleEnabled,
       triggerMode: cfg.triggerMode,
       targetDigit: cfg.targetDigit,
       repetitionCount: cfg.repetitionCount,
@@ -872,7 +875,7 @@ function Dashboard() {
                 </div>
               </>
             )}
-            <Field label="Stake (USD)">
+            <Field label={cfg.martingaleEnabled ? "Base stake (USD)" : "Stake (USD)"}>
               <NumInput
                 value={cfg.stake}
                 min={0.35}
@@ -908,6 +911,28 @@ function Dashboard() {
 
           <Divider />
           <SectionLabel>Risk</SectionLabel>
+          <div className="space-y-2 rounded-md border border-border bg-surface/40 p-3">
+            <div className="flex items-center justify-between gap-3">
+              <label htmlFor="martingale-enabled" className="text-xs font-medium">Fixed martingale ×16</label>
+              <Switch
+                id="martingale-enabled"
+                checked={!!cfg.martingaleEnabled}
+                onCheckedChange={(enabled) => setCfg({ ...cfg, martingaleEnabled: enabled })}
+              />
+            </div>
+            <p className="text-[10px] leading-relaxed text-muted-foreground">
+              Each loss multiplies the previous stake by 16. A win, restart, toggle change, or base stake change resets the stake.
+              Losses can exceed your stop-loss limit before the bot stops.
+            </p>
+            {cfg.martingaleEnabled && (
+              <p className="font-mono text-[11px] text-foreground" aria-live="polite">
+                Next stake {(() => {
+                  const next = getMartingaleStake(cfg.stake, s.running ? s.martingaleStep : 0, true);
+                  return next === null ? "unavailable" : `${next.toFixed(2)} ${s.currency}`;
+                })()}
+              </p>
+            )}
+          </div>
           <div className="grid grid-cols-2 rounded-md border border-border overflow-hidden text-[11px] font-mono mb-3">
             {(
               [

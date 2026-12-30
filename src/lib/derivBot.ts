@@ -21,6 +21,8 @@ export type BotConfig = {
   token: string;
   symbol: string;
   stake: number;
+  /** Multiply the previous stake by 16 after each loss when enabled. */
+  martingaleEnabled?: boolean;
   targetDigit: number;
   repetitionCount: number;
   anyRepetitions: number;
@@ -80,6 +82,7 @@ export type BotState = {
   totalTrades: number;
   error: string | null;
   pendingTrade: boolean;
+  martingaleStep: number;
   remainingCycle: Exclude<TriggerMode, "th_dpst">[];
   /** Whether a prior occurrence has already failed (armed to trade next time), per strategy. */
   patternArmed: Record<Exclude<TriggerMode, "th_dpst">, boolean>;
@@ -87,7 +90,7 @@ export type BotState = {
   sequenceCurrentDigit: number | null;
 };
 
-export type StopReason = "manual" | "stop_loss" | "take_profit" | "trade_limit" | "loss_stop";
+export type StopReason = "manual" | "stop_loss" | "take_profit" | "trade_limit" | "loss_stop" | "stake_limit";
 
 export type BotEvent =
   | { type: "trade_settled"; trade: Trade; pnl: number }
@@ -104,6 +107,15 @@ const SYMBOL = "1HZ100V";
 type SubMode = Exclude<TriggerMode, "th_dpst">;
 const SUB_MODES: SubMode[] = ["specific", "any", "xxxyyy", "odd", "even", "sequence", "three_x"];
 export const DEFAULT_THREE_X_DIGITS = [0, 1, 2] as const;
+export const MARTINGALE_MULTIPLIER = 16;
+
+/** Returns null if the next stake cannot be represented safely in cents. */
+export function getMartingaleStake(base: number, step: number, enabled: boolean): number | null {
+  if (!enabled) return base;
+  if (!Number.isFinite(base) || base <= 0 || !Number.isSafeInteger(step) || step < 0) return null;
+  const cents = Math.round(base * 100) * MARTINGALE_MULTIPLIER ** step;
+  return Number.isSafeInteger(cents) && cents > 0 ? cents / 100 : null;
+}
 
 export function isValidThreeXSelection(digits: readonly number[]): boolean {
   return digits.length === 3 && new Set(digits).size === 3 &&
@@ -165,6 +177,7 @@ export class DerivBot {
     totalTrades: 0,
     error: null,
     pendingTrade: false,
+    martingaleStep: 0,
     remainingCycle: [...TH_DPST_CYCLE],
     patternArmed: emptyArmed(),
     sequenceCurrentDigit: 0,
@@ -178,6 +191,8 @@ export class DerivBot {
   private streakDigit: number | null = null;
   private watchedContracts = new Set<string>();
   private settledContracts = new Set<string>();
+  private martingaleRevision = 0;
+  private tradeMartingaleRevisions = new Map<string, number>();
   private wasAuthorized = false;
   private intentionalDisconnect = true;
   private reconnectAttempts = 0;
@@ -248,7 +263,13 @@ export class DerivBot {
     const previousUrl = this.cfg.wsUrl;
     const previousModes = (this.cfg.thDpstModes ?? []).join(",");
     const previousTrigger = this.cfg.triggerMode;
+    const previousStake = this.cfg.stake;
+    const previousMartingale = !!this.cfg.martingaleEnabled;
     this.cfg = { ...this.cfg, ...p };
+    if (this.cfg.stake !== previousStake || !!this.cfg.martingaleEnabled !== previousMartingale) {
+      this.martingaleRevision += 1;
+      this.patch({ martingaleStep: 0 });
+    }
     if (this.state.running && !hasValidThreeXConfig(this.cfg)) {
       this.stop();
       this.patch({ error: "Select exactly three distinct digits for 3x." });
@@ -573,14 +594,25 @@ export class DerivBot {
   }
 
   private async placeTrade(barrierDigit: number, mode: Exclude<TriggerMode, "th_dpst">) {
+    const martingaleEnabled = !!this.cfg.martingaleEnabled;
+    const revision = this.martingaleRevision;
+    const stake = getMartingaleStake(this.cfg.stake, this.state.martingaleStep, martingaleEnabled);
+    if (martingaleEnabled && (stake === null || this.state.balance === null || stake > this.state.balance)) {
+      this.stop("stake_limit");
+      this.patch({ error: stake === null
+        ? "Martingale stopped because the next stake is too large to calculate safely."
+        : "Martingale stopped because the next stake exceeds the available balance or the balance is unavailable." });
+      return;
+    }
+    if (stake === null) return;
     // Fire the buy on the wire first, before any state or UI work, so it reaches
     // Deriv on the same tick that triggered it.
     const signalAt = Date.now();
     const buyPromise = this.send({
       buy: 1,
-      price: this.cfg.stake,
+      price: stake,
       parameters: {
-        amount: this.cfg.stake,
+        amount: stake,
         basis: "stake",
         contract_type: "DIGITDIFF",
         currency: this.state.currency || "USD",
@@ -617,11 +649,12 @@ export class DerivBot {
       if (buy.error) throw new Error(buy.error.message);
 
       const contractId = buy.buy.contract_id;
+      if (martingaleEnabled) this.tradeMartingaleRevisions.set(String(contractId), revision);
       const trade: Trade = {
         id: String(contractId),
         time: signalAt,
         digit: barrierDigit,
-        buyPrice: asFiniteNumber(buy.buy.buy_price, this.cfg.stake),
+        buyPrice: asFiniteNumber(buy.buy.buy_price, stake),
         status: "open",
         mode,
       };
@@ -703,7 +736,9 @@ export class DerivBot {
     const profit = asFiniteNumber(
       c.profit ?? asFiniteNumber(c.sell_price) - asFiniteNumber(c.buy_price),
     );
-    const status: Trade["status"] = profit >= 0 ? "won" : "lost";
+    const status: Trade["status"] = c.status === "won" || c.status === "lost"
+      ? c.status
+      : profit >= 0 ? "won" : "lost";
     const trades = this.state.trades.map((t) =>
       t.id === contractId ? { ...t, status, profit, payout: asFiniteNumber(c.payout) } : t,
     );
@@ -712,7 +747,12 @@ export class DerivBot {
     const losses = this.state.losses + (status === "lost" ? 1 : 0);
     const totalTrades = this.state.totalTrades + 1;
 
-    this.patch({ trades, pnl, wins, losses, totalTrades, pendingTrade: false });
+    const revision = this.tradeMartingaleRevisions.get(contractId);
+    this.tradeMartingaleRevisions.delete(contractId);
+    const martingaleStep = this.cfg.martingaleEnabled && revision === this.martingaleRevision
+      ? (status === "lost" ? this.state.martingaleStep + 1 : 0)
+      : this.state.martingaleStep;
+    this.patch({ trades, pnl, wins, losses, totalTrades, pendingTrade: false, martingaleStep });
 
     const settledTrade = trades.find((t) => t.id === contractId)!;
 
@@ -766,6 +806,8 @@ export class DerivBot {
     if (!wasRunning) {
       this.tradesAtStart = this.state.totalTrades;
       this.sequenceCurrentDigit = this.cfg.sequenceStart ?? 0;
+      this.martingaleRevision += 1;
+      this.patch({ martingaleStep: 0 });
     }
     this.intentionalDisconnect = false;
     this.patch({ running: true, error: null, sequenceCurrentDigit: this.sequenceCurrentDigit });
@@ -780,6 +822,8 @@ export class DerivBot {
   }
 
   resetSession() {
+    this.martingaleRevision += 1;
+    this.tradeMartingaleRevisions.clear();
     this.tradesAtStart = 0;
     this.watchedContracts.clear();
     this.settledContracts.clear();
@@ -792,6 +836,7 @@ export class DerivBot {
       wins: 0,
       losses: 0,
       totalTrades: 0,
+      martingaleStep: 0,
       trades: [],
       streak: 0,
       streakDigit: null,
