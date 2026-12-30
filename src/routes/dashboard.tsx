@@ -370,7 +370,7 @@ function Dashboard() {
 
       {/* Command bar — always visible, all screen sizes */}
       <div className="sticky top-[3.25rem] z-40 border-b border-border bg-surface/70 backdrop-blur-xl supports-[backdrop-filter]:bg-surface/60">
-        <div className="flex items-center gap-2 px-3 sm:px-6 py-2 overflow-x-auto no-scrollbar">
+        <div className="flex flex-wrap items-center gap-2 px-3 sm:flex-nowrap sm:px-6 py-2">
           <div className="flex items-center gap-2 pr-2 mr-1 border-r border-border/70 shrink-0">
             <span
               className={`status-dot inline-block h-1.5 w-1.5 rounded-full ${statusColor}`}
@@ -396,9 +396,9 @@ function Dashboard() {
             <span className="font-mono text-sm font-semibold tabular-nums">{s?.totalTrades ?? 0}</span>
           </div>
 
-          <div className="flex-1" />
+          <div className="hidden flex-1 sm:block" />
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="dashboard-command-actions flex w-full items-center gap-2 sm:w-auto sm:shrink-0">
             {!s?.running ? (
               <button className="btn-primary px-4" onClick={start} disabled={!s?.authorized || !threeXConfigValid}>
                 Start Bot
@@ -455,10 +455,10 @@ function Dashboard() {
       </div>
 
 
-      <main className="grid gap-px bg-border grid-cols-1 lg:[grid-template-columns:minmax(280px,320px)_1fr_minmax(260px,300px)]">
+      <main className="grid min-w-0 gap-px bg-border grid-cols-1 lg:[grid-template-columns:minmax(280px,320px)_minmax(0,1fr)_minmax(260px,300px)]">
         {/* LEFT: Controls */}
         <section
-          className={`bg-background p-4 sm:p-5 space-y-3.5 ${mobileTab === "controls" ? "" : "hidden"} lg:block`}
+          className={`min-w-0 bg-background p-4 sm:p-5 space-y-3.5 ${mobileTab === "controls" ? "" : "hidden"} lg:block`}
         >
           <SectionLabel>Connection</SectionLabel>
 
@@ -1018,9 +1018,9 @@ function Dashboard() {
 
         {/* CENTER: Live tick + digit */}
         <section
-          className={`bg-background p-4 sm:p-6 space-y-4 ${mobileTab === "live" ? "" : "hidden"} lg:block`}
+          className={`min-w-0 bg-background p-4 sm:p-6 space-y-4 ${mobileTab === "live" ? "" : "hidden"} lg:block`}
         >
-          <div className="grid gap-4 lg:grid-cols-[1fr_1fr]">
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
             <Panel
               title="Last Digit"
               hint={`${cfg.symbol === "1HZ100V" ? "Volatility 100 Index" : cfg.symbol}`}
@@ -1229,7 +1229,7 @@ function Dashboard() {
 
         {/* RIGHT: Stats */}
         <section
-          className={`bg-background p-4 sm:p-5 space-y-3.5 ${mobileTab === "stats" ? "" : "hidden"} lg:block`}
+          className={`min-w-0 bg-background p-4 sm:p-5 space-y-3.5 ${mobileTab === "stats" ? "" : "hidden"} lg:block`}
         >
           <SectionLabel>Session</SectionLabel>
           <div
@@ -1378,6 +1378,16 @@ function Dashboard() {
         .btn-danger:hover { filter: brightness(1.05); }
         .btn-ghost { background: transparent; border: 1px solid var(--border); color: var(--muted-foreground); }
         .btn-ghost:hover { color: var(--foreground); }
+        @media (max-width: 639px) {
+          .input { font-size: 16px; }
+          .dashboard-command-actions > button {
+            flex: 1 1 0;
+            min-width: 0;
+            justify-content: center;
+            padding: 8px 6px;
+            white-space: nowrap;
+          }
+        }
       `}</style>
       <Footer />
       <PwaInstallBanner />

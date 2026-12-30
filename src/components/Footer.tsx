@@ -73,7 +73,7 @@ export function Footer() {
             </p>
             <a
               href={`mailto:${SUPPORT_EMAIL}`}
-              className="mt-3 inline-flex items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs text-foreground transition-colors hover:border-primary/50 hover:text-primary"
+              className="mt-3 inline-flex max-w-full items-center gap-2 rounded-lg border border-border bg-background px-3 py-2 font-mono text-xs break-all text-foreground transition-colors hover:border-primary/50 hover:text-primary"
             >
               <Mail className="h-3.5 w-3.5" aria-hidden="true" />
               {SUPPORT_EMAIL}

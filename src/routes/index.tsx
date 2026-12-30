@@ -376,7 +376,7 @@ function Features() {
         </Reveal>
       </div>
 
-      <div className="mt-14 grid gap-4 md:grid-cols-6">
+      <div className="mt-14 grid grid-cols-1 gap-4 md:grid-cols-6">
         <FeatureCard
           className="md:col-span-4"
           delay={0}
@@ -490,7 +490,7 @@ function FeatureCard({
   icon: React.ReactNode; title: string; desc: string; children: React.ReactNode; className?: string; delay: number; horizontal?: boolean;
 }) {
   return (
-    <Reveal delay={delay} className={className}>
+    <Reveal delay={delay} className={cn("min-w-0", className)}>
       <div className={cn("lift sheen group h-full rounded-2xl border border-border bg-surface/60 p-5", horizontal && "md:grid md:grid-cols-[1fr_1.4fr] md:items-center md:gap-8")}>
         <div>
           <span className="inline-grid h-8 w-8 place-items-center rounded-lg border border-border bg-card text-primary">
